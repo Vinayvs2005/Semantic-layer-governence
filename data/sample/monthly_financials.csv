@@ -1,0 +1,8 @@
+month,segment,region,subscription_revenue_usd,cogs_usd
+2026-12,enterprise,NA,13000,2600
+2026-12,enterprise,EMEA,9000,1800
+2026-12,enterprise,APAC,7000,1540
+2026-12,mid_market,NA,4500,1125
+2026-12,mid_market,EMEA,3000,840
+2026-12,mid_market,APAC,3000,900
+2026-12,smb,EMEA,500,275

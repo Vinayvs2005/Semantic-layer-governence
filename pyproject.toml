@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "semantic-layer-governance"
+version = "0.1.0"
+description = "Define business KPIs once so BI tools and AI agents compute identical numbers without metric drift."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+validation = ["jsonschema>=4.20"]
+
+[project.scripts]
+semantic-layer = "semantic_layer.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

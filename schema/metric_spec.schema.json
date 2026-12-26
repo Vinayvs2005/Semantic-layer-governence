@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/schemas/metric_spec.schema.json",
+  "title": "Semantic Layer Metric Governance Spec",
+  "description": "Schema validating governed business KPI definitions shared by BI tools and AI agents.",
+  "type": "object",
+  "required": ["version", "domain", "metrics"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 2
+    },
+    "description": {
+      "type": "string"
+    },
+    "metrics": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "display_name",
+          "version",
+          "status",
+          "owner",
+          "steward_team",
+          "business_definition",
+          "unit",
+          "rounding",
+          "grain",
+          "allowed_dimensions",
+          "source_tables",
+          "guardrails",
+          "sql"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "display_name": { "type": "string", "minLength": 2 },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["certified", "draft", "deprecated"]
+          },
+          "owner": { "type": "string", "minLength": 2 },
+          "steward_team": { "type": "string", "minLength": 2 },
+          "business_definition": { "type": "string", "minLength": 10 },
+          "formula_human": { "type": "string" },
+          "unit": {
+            "type": "string",
+            "enum": ["count", "currency_usd", "ratio", "percent"]
+          },
+          "rounding": { "type": "integer", "minimum": 0, "maximum": 6 },
+          "grain": {
+            "type": "string",
+            "enum": ["month", "month_segment", "month_region", "cohort_12m"]
+          },
+          "default_period": { "type": "string" },
+          "allowed_dimensions": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "source_tables": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" }
+          },
+          "guardrails": {
+            "type": "object",
+            "required": ["exclusions", "anti_drift_notes"],
+            "additionalProperties": false,
+            "properties": {
+              "exclusions": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "anti_drift_notes": { "type": "string" }
+            }
+          },
+          "sql": {
+            "type": "string",
+            "minLength": 10
+          },
+          "dimension_expressions": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

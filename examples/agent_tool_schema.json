@@ -1,0 +1,46 @@
+{
+  "name": "query_governed_metric",
+  "description": "Query a certified business KPI from the semantic layer so AI agents return the exact same numbers as BI dashboards. Do not write raw SQL against underlying warehouse tables.",
+  "parameters": {
+    "type": "object",
+    "required": ["metric", "period"],
+    "additionalProperties": false,
+    "properties": {
+      "metric": {
+        "type": "string",
+        "enum": [
+          "active_customer",
+          "mrr",
+          "net_revenue_retention",
+          "gross_margin"
+        ],
+        "description": "Certified KPI name from metrics/saas_kpis.yaml."
+      },
+      "group_by": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": ["month", "segment", "region"]
+        },
+        "default": [],
+        "description": "Optional governed dimensions permitted by the metric spec."
+      },
+      "period": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+        "description": "Reporting month in YYYY-MM format (e.g., 2026-12)."
+      },
+      "baseline_period": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+        "description": "Optional cohort baseline month for 12-month retention KPIs. Defaults to 12 months prior to period."
+      },
+      "certified_only": {
+        "type": "boolean",
+        "const": true,
+        "default": true,
+        "description": "Always true for production AI agents to block draft or deprecated metrics."
+      }
+    }
+  }
+}

@@ -1,0 +1,272 @@
+version: "1.0.0"
+domain: "saas_business_kpis"
+description: "Single source of truth for core SaaS business KPIs consumed by BI dashboards and AI agents."
+
+metrics:
+  - name: active_customer
+    display_name: "Active Customers"
+    version: "1.2.0"
+    status: "certified"
+    owner: "vp-finance@example.com"
+    steward_team: "RevOps & Analytics Engineering"
+    business_definition: >
+      Count of distinct external, paying customer accounts with an active
+      subscription and strictly positive MRR in the reporting month.
+    formula_human: "COUNT(DISTINCT customer_id) WHERE status = 'active' AND mrr_usd > 0 AND is_internal = 0"
+    unit: "count"
+    rounding: 0
+    grain: "month"
+    default_period: "2026-12"
+    allowed_dimensions:
+      - month
+      - segment
+      - region
+    source_tables:
+      - monthly_subscriptions
+      - customers
+    guardrails:
+      exclusions:
+        - "Internal or QA accounts (customers.is_internal = 1)"
+        - "Free trials (monthly_subscriptions.status = 'trial')"
+        - "Paused or churned accounts (status IN ('paused', 'churned'))"
+        - "Zero-dollar promotional accounts (mrr_usd <= 0)"
+      anti_drift_notes: >
+        Prevents the common mismatch where Marketing counts trial signups,
+        Product counts logged-in users, and Finance counts paying logos.
+    sql: |
+      SELECT
+        {group_by_select}
+        COUNT(DISTINCT ms.customer_id) AS active_customer
+      FROM monthly_subscriptions ms
+      INNER JOIN customers c
+        ON ms.customer_id = c.customer_id
+      WHERE ms.month = :period
+        AND ms.status = 'active'
+        AND ms.mrr_usd > 0
+        AND c.is_internal = 0
+      {group_by_clause}
+    dimension_expressions:
+      month: "ms.month"
+      segment: "c.segment"
+      region: "c.region"
+    tags: ["board-kpi", "customer", "certified"]
+
+  - name: mrr
+    display_name: "Monthly Recurring Revenue (MRR)"
+    version: "1.1.0"
+    status: "certified"
+    owner: "vp-finance@example.com"
+    steward_team: "Finance Analytics"
+    business_definition: >
+      Total normalized monthly recurring subscription revenue across all active,
+      external paying customer accounts in the reporting month (USD).
+    formula_human: "SUM(mrr_usd) WHERE status = 'active' AND is_internal = 0"
+    unit: "currency_usd"
+    rounding: 2
+    grain: "month"
+    default_period: "2026-12"
+    allowed_dimensions:
+      - month
+      - segment
+      - region
+    source_tables:
+      - monthly_subscriptions
+      - customers
+    guardrails:
+      exclusions:
+        - "Internal or QA accounts (customers.is_internal = 1)"
+        - "Trial, paused, or churned subscriptions"
+      anti_drift_notes: >
+        Excludes one-time services and non-paying accounts so AI agents and
+        BI revenue dashboards always reconcile to Finance close numbers.
+    sql: |
+      SELECT
+        {group_by_select}
+        ROUND(COALESCE(SUM(ms.mrr_usd), 0.0), 2) AS mrr
+      FROM monthly_subscriptions ms
+      INNER JOIN customers c
+        ON ms.customer_id = c.customer_id
+      WHERE ms.month = :period
+        AND ms.status = 'active'
+        AND c.is_internal = 0
+      {group_by_clause}
+    dimension_expressions:
+      month: "ms.month"
+      segment: "c.segment"
+      region: "c.region"
+    tags: ["board-kpi", "revenue", "certified"]
+
+  - name: net_revenue_retention
+    display_name: "Net Revenue Retention (NRR)"
+    version: "2.0.0"
+    status: "certified"
+    owner: "cfo@example.com"
+    steward_team: "Finance Analytics"
+    business_definition: >
+      Percentage of recurring revenue retained over 12 months from the cohort
+      of external paying customers active in the baseline month (12 months
+      prior), including expansion, contraction, and churn, and excluding new
+      logos acquired after the baseline month.
+    formula_human: "(Cohort Ending MRR / Cohort Starting MRR) * 100"
+    unit: "percent"
+    rounding: 2
+    grain: "cohort_12m"
+    default_period: "2026-12"
+    allowed_dimensions:
+      - segment
+      - region
+    source_tables:
+      - monthly_subscriptions
+      - customers
+    guardrails:
+      exclusions:
+        - "New customers acquired after baseline month (:baseline_period)"
+        - "Internal or QA accounts (customers.is_internal = 1)"
+        - "Trial accounts in the baseline cohort"
+      anti_drift_notes: >
+        Fixes two frequent NRR bugs: (1) accidentally including new-logo MRR,
+        which inflates retention above truth, and (2) dropping churned cohort
+        customers during an INNER JOIN instead of LEFT JOINing them as $0 MRR.
+    sql: |
+      WITH cohort_base AS (
+        SELECT
+          ms.customer_id,
+          c.segment,
+          c.region,
+          ms.mrr_usd AS starting_mrr
+        FROM monthly_subscriptions ms
+        INNER JOIN customers c
+          ON ms.customer_id = c.customer_id
+        WHERE ms.month = :baseline_period
+          AND ms.status = 'active'
+          AND ms.mrr_usd > 0
+          AND c.is_internal = 0
+      ),
+      cohort_end AS (
+        SELECT
+          ms.customer_id,
+          CASE WHEN ms.status = 'active' THEN ms.mrr_usd ELSE 0.0 END AS ending_mrr
+        FROM monthly_subscriptions ms
+        WHERE ms.month = :period
+      )
+      SELECT
+        {group_by_select}
+        ROUND(
+          (SUM(COALESCE(ce.ending_mrr, 0.0)) * 100.0) / NULLIF(SUM(cb.starting_mrr), 0.0),
+          2
+        ) AS net_revenue_retention
+      FROM cohort_base cb
+      LEFT JOIN cohort_end ce
+        ON cb.customer_id = ce.customer_id
+      {group_by_clause}
+    dimension_expressions:
+      segment: "cb.segment"
+      region: "cb.region"
+    tags: ["board-kpi", "retention", "saas", "certified"]
+
+  - name: gross_margin
+    display_name: "Gross Margin (%)"
+    version: "1.0.0"
+    status: "certified"
+    owner: "cfo@example.com"
+    steward_team: "Finance Analytics"
+    business_definition: >
+      Percentage of recognized subscription revenue remaining after subtracting
+      direct Cost of Goods Sold (hosting, third-party APIs, and customer support).
+    formula_human: "((SUM(subscription_revenue_usd) - SUM(cogs_usd)) / SUM(subscription_revenue_usd)) * 100"
+    unit: "percent"
+    rounding: 2
+    grain: "month"
+    default_period: "2026-12"
+    allowed_dimensions:
+      - month
+      - segment
+      - region
+    source_tables:
+      - monthly_financials
+    guardrails:
+      exclusions:
+        - "Operating expenses (S&M, R&D, G&A) are excluded from COGS"
+      anti_drift_notes: >
+        Always computed as ratio-of-sums (total gross profit / total revenue),
+        never as AVG(segment_gross_margin), which causes Simpson's paradox.
+    sql: |
+      SELECT
+        {group_by_select}
+        ROUND(
+          ((SUM(mf.subscription_revenue_usd) - SUM(mf.cogs_usd)) * 100.0)
+          / NULLIF(SUM(mf.subscription_revenue_usd), 0.0),
+          2
+        ) AS gross_margin
+      FROM monthly_financials mf
+      WHERE mf.month = :period
+      {group_by_clause}
+    dimension_expressions:
+      month: "mf.month"
+      segment: "mf.segment"
+      region: "mf.region"
+    tags: ["board-kpi", "profitability", "certified"]
+
+  - name: logo_churn_rate
+    display_name: "Annualized Logo Churn Rate (%)"
+    version: "1.0.0"
+    status: "draft"
+    owner: "vp-cs@example.com"
+    steward_team: "Customer Success Analytics"
+    business_definition: >
+      Percentage of external paying customers active in the baseline month who
+      are no longer active paying customers 12 months later.
+    formula_human: "(Churned Cohort Logos / Starting Cohort Logos) * 100"
+    unit: "percent"
+    rounding: 2
+    grain: "cohort_12m"
+    default_period: "2026-12"
+    allowed_dimensions:
+      - segment
+      - region
+    source_tables:
+      - monthly_subscriptions
+      - customers
+    guardrails:
+      exclusions:
+        - "Internal or QA accounts (customers.is_internal = 1)"
+        - "New customers acquired after baseline month (:baseline_period)"
+      anti_drift_notes: >
+        Marked draft until Customer Success and Finance align on whether
+        temporarily paused customers count as churned logos.
+    sql: |
+      WITH cohort_base AS (
+        SELECT
+          ms.customer_id,
+          c.segment,
+          c.region
+        FROM monthly_subscriptions ms
+        INNER JOIN customers c
+          ON ms.customer_id = c.customer_id
+        WHERE ms.month = :baseline_period
+          AND ms.status = 'active'
+          AND ms.mrr_usd > 0
+          AND c.is_internal = 0
+      ),
+      cohort_end AS (
+        SELECT
+          ms.customer_id,
+          ms.status
+        FROM monthly_subscriptions ms
+        WHERE ms.month = :period
+      )
+      SELECT
+        {group_by_select}
+        ROUND(
+          (SUM(CASE WHEN COALESCE(ce.status, 'churned') != 'active' THEN 1.0 ELSE 0.0 END) * 100.0)
+          / NULLIF(COUNT(cb.customer_id), 0.0),
+          2
+        ) AS logo_churn_rate
+      FROM cohort_base cb
+      LEFT JOIN cohort_end ce
+        ON cb.customer_id = ce.customer_id
+      {group_by_clause}
+    dimension_expressions:
+      segment: "cb.segment"
+      region: "cb.region"
+    tags: ["retention", "customer-success", "draft"]

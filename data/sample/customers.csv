@@ -1,0 +1,11 @@
+customer_id,customer_name,segment,region,signup_month,is_internal
+C001,Acme Corp,enterprise,NA,2024-03,0
+C002,Northwind Logistics,enterprise,EMEA,2024-06,0
+C003,Globex Health,mid_market,NA,2025-01,0
+C004,Initech Labs,mid_market,EMEA,2025-02,0
+C005,Pacific Retail,mid_market,APAC,2025-04,0
+C006,BrightLeaf SMB,smb,NA,2025-05,0
+C007,Summit Studio,smb,EMEA,2025-08,0
+C008,Harbor Freight Co,enterprise,APAC,2026-03,0
+C009,Pixel Sandbox,smb,NA,2026-09,0
+C010,Internal QA Tenant,enterprise,NA,2024-01,1
